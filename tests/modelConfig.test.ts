@@ -84,6 +84,23 @@ test("an explicitly exported model wins over the saved configuration", () => {
   assert.equal(effectiveModelConfig({ ROCKET_MODEL: "meta/muse-spark-1.3" }, file).modelRef, "meta/muse-spark-1.3");
 });
 
+test("a base URL pasted together with the endpoint path is reduced to its base", () => {
+  const config = effectiveModelConfig(
+    {
+      ROCKET_MODEL: "custom/house-model",
+      ROCKET_PROVIDER_TYPE: "openai-compatible",
+      ROCKET_BASE_URL: "https://api.example.com/v1/chat/completions/",
+    },
+    tempFile(),
+  );
+  // Otherwise the client would post to /v1/chat/completions/chat/completions and get a 404.
+  assert.equal(config.baseUrl, "https://api.example.com/v1");
+  assert.equal(
+    effectiveModelConfig({ ROCKET_MODEL: "custom/house-model", ROCKET_PROVIDER_TYPE: "openai-compatible", ROCKET_BASE_URL: "https://api.example.com/v1/completions" }, tempFile()).baseUrl,
+    "https://api.example.com/v1",
+  );
+});
+
 test("saving a configuration is read back unchanged, and holds no secret", () => {
   const file = tempFile();
   const saved = saveModelConfig(file, {

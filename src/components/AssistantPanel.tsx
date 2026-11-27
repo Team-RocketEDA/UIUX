@@ -193,7 +193,7 @@ function ActivityView({ view, onOpenFile, onShowChat }: { view: SessionView; onO
 
 function SettingsView({ rows, onEditConstraints, onEvidence }: { rows: [string, string][]; onEditConstraints: () => void; onEvidence: () => void }) {
   return (
-    <div className="assistant-body settings">
+    <section className="settings-facts">
       <dl className="settings-list">
         {rows.map(([label, value]) => (
           <div key={label}>
@@ -215,7 +215,7 @@ function SettingsView({ rows, onEditConstraints, onEvidence }: { rows: [string, 
       <p className="assistant-hint">
         Autonomy and the repair limit live in constraints.yaml (agent.mode, agent.iteration_limit).
         </p>
-    </div>
+    </section>
   );
 }
 
@@ -251,6 +251,21 @@ const LEARN_SUGGESTIONS: { icon: IconName; text: string }[] = [
   { icon: "warning", text: "Run the checks and help me understand the result" },
   { icon: "sparkles", text: "Quiz me on this circuit" },
 ];
+
+// The first real turn is where a key or model mistake surfaces. Turn the provider's raw error
+// into the one action that fixes it, and leave anything else untouched.
+function providerError(error: string): string {
+  if (/\b401\b|\b403\b|unauthorized|invalid.{0,20}key|bad key|authentication/i.test(error)) {
+    return "Your provider refused the API key. Replace it under Settings.";
+  }
+  if (/\b404\b|no such model|unknown model|model.{0,60}(not found|does not exist|not available)/i.test(error)) {
+    return "The provider doesn't know that model. Check the model ID under Settings.";
+  }
+  if (/insufficient|quota|balance|credit/i.test(error)) {
+    return "The provider account has no credit for this model. Check the plan or choose another model under Settings.";
+  }
+  return error;
+}
 
 export function AssistantPanel({
   width,
@@ -395,24 +410,26 @@ export function AssistantPanel({
 
       {tab === "activity" && <ModelCallList calls={modelCalls} />}
       {tab === "activity" && <ActivityView view={view} onOpenFile={onOpenFile} onShowChat={() => setTab("chat")} />}
-      {tab === "settings" && !replay && (
-        <div className="assistant-key">
-          <ProviderSettings config={modelConfig.config} onChange={modelConfig.setConfig} />
-        </div>
-      )}
       {tab === "settings" && (
-        <SettingsView
-          rows={[
-            ["Connection", replay ? "Replay of a recorded session" : live ? "Connected" : agentState === "starting" ? "Starting" : "Not connected"],
-            ["Provider", modelConfig.config ? `${modelConfig.config.providerName} (${modelConfig.config.providerType})` : "loading…"],
-            ["Model", model || modelConfig.config?.modelRef || "known after the first answer"],
-            ["Profile", view.agent ?? (autonomy === "Auto" ? "rocket-auto" : "rocket-approval")],
-            ["Autonomy", autonomy === "Auto" ? "Auto: builds until done without asking" : "Approval: you approve each design edit"],
-            ["Repair limit", `${limit} engine runs per session (${used} used)`],
-          ]}
-          onEditConstraints={() => onOpenFile("constraints.yaml")}
-          onEvidence={() => onNavigate("verification")}
-        />
+        <div className="assistant-body settings">
+          {!replay && (
+            <div className="assistant-key">
+              <ProviderSettings config={modelConfig.config} onChange={modelConfig.setConfig} />
+            </div>
+          )}
+          <SettingsView
+            rows={[
+              ["Connection", replay ? "Replay of a recorded session" : live ? "Connected" : agentState === "starting" ? "Starting" : "Not connected"],
+              ["Provider", modelConfig.config ? `${modelConfig.config.providerName} (${modelConfig.config.providerType})` : "loading…"],
+              ["Model", model || modelConfig.config?.modelRef || "known after the first answer"],
+              ["Profile", view.agent ?? (autonomy === "Auto" ? "rocket-auto" : "rocket-approval")],
+              ["Autonomy", autonomy === "Auto" ? "Auto: builds until done without asking" : "Approval: you approve each design edit"],
+              ["Repair limit", `${limit} engine runs per session (${used} used)`],
+            ]}
+            onEditConstraints={() => onOpenFile("constraints.yaml")}
+            onEvidence={() => onNavigate("verification")}
+          />
+        </div>
       )}
 
       <div className="assistant-body" ref={bodyRef} hidden={tab !== "chat"}>
@@ -427,7 +444,7 @@ export function AssistantPanel({
             checks work without it.
           </div>
         )}
-        {error && <div className="notice error">{/\b401\b|unauthorized|invalid api key|bad key/i.test(error) ? "Your provider refused the API key. Replace it under Settings." : error}</div>}
+        {error && <div className="notice error">{providerError(error)}</div>}
         {view.retry && !replay && (
           <div className="notice warn">
             The model isn't answering: {view.retry.message}.{" "}

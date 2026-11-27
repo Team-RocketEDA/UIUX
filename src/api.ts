@@ -12,7 +12,7 @@ export type WorkspaceStatus = {
   project: string | null;
 };
 
-export type ModelKeyStatus = { configured: boolean; source: "saved" | "env" | null; provider?: string; verified?: boolean };
+export type ModelKeyStatus = { configured: boolean; source: "saved" | "env" | null; provider?: string };
 
 export type ProviderType = "native" | "openai-compatible";
 
@@ -42,14 +42,6 @@ export type ModelConfigInput = {
   tutor_model?: string | null;
   reviewer_model?: string | null;
   api_key?: string;
-};
-
-export type ConnectionTest = {
-  ok: boolean;
-  verified: boolean;
-  category: "ok" | "auth" | "model" | "endpoint" | "protocol" | "rate_limit" | "unavailable" | "unknown";
-  message: string;
-  status?: number;
 };
 
 // From the engine's get_capabilities (see server/capabilities.ts): its readiness and reasons, unchanged.
@@ -131,8 +123,7 @@ export const api = {
   status: () => request<WorkspaceStatus>("GET", "/api/status"),
   modelCalls: () => request<ModelCall[]>("GET", "/api/model-calls"),
   modelConfig: () => request<ModelConfig>("GET", "/api/model-config"),
-  saveModelConfig: (input: ModelConfigInput) => request<ModelConfig & { verified?: boolean; test?: ConnectionTest }>("PUT", "/api/model-config", input),
-  testModelConfig: (input: Partial<ModelConfigInput>) => request<ConnectionTest>("POST", "/api/model-config/test", input),
+  saveModelConfig: (input: ModelConfigInput) => request<ModelConfig>("PUT", "/api/model-config", input),
   removeModelKey: (provider?: string) => request<ModelKeyStatus>("DELETE", `/api/model-config/key${provider ? `?provider=${encodeURIComponent(provider)}` : ""}`),
   // Kept for older callers.
   modelKey: () => request<ModelKeyStatus>("GET", "/api/model-key"),

@@ -150,7 +150,15 @@ export function providerEnvName(provider: string): string {
 
 function cleanBaseUrl(value: unknown): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
-  const url = value.trim().replace(/\/+$/, "");
+  // People paste the endpoint from a curl example ("…/v1/chat/completions")
+  // where a base URL belongs. The client appends the path itself, so keep only
+  // the base instead of saving a URL that becomes ".../chat/completions/chat/completions".
+  const url = value
+    .trim()
+    .replace(/[?#].*$/, "")
+    .replace(/\/+$/, "")
+    .replace(/\/(chat\/completions|completions)$/i, "")
+    .replace(/\/+$/, "");
   if (!/^https?:\/\/[^\s]+$/.test(url)) throw new ConfigError("The API base URL must start with http:// or https://.");
   let parsed: URL;
   try {

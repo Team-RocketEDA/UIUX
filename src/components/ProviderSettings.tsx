@@ -25,7 +25,6 @@ export function ProviderSettings({ config, onChange }: { config?: ModelConfig; o
   const [tutor, setTutor] = useState("");
   const [reviewer, setReviewer] = useState("");
   const [saving, setSaving] = useState(false);
-  const [testing, setTesting] = useState(false);
   const [error, setError] = useState<string>();
   const [note, setNote] = useState<string>();
 
@@ -62,29 +61,13 @@ export function ProviderSettings({ config, onChange }: { config?: ModelConfig; o
       const saved = await api.saveModelConfig({ ...input(), api_key: key.trim() || undefined });
       setKey("");
       onChange(saved as ModelConfig);
-      setNote(saved.verified
-        ? "Saved, checked with the provider, and the assistant is restarting with it."
-        : "Saved. The assistant is restarting; the provider couldn't be checked just now.");
+      // No request goes to the provider here. The first message is the real check, so a
+      // mistyped key or model costs nothing until the user actually uses the assistant.
+      setNote("Saved. The assistant is restarting; the first message will check the key and model.");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function test() {
-    if (!provider.trim() || !model.trim() || testing) return;
-    setTesting(true);
-    setError(undefined);
-    setNote(undefined);
-    try {
-      const result = await api.testModelConfig({ ...input(), api_key: key.trim() || undefined });
-      if (result.ok) setNote(result.message);
-      else setError(result.message);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setTesting(false);
     }
   }
 
@@ -113,7 +96,8 @@ export function ProviderSettings({ config, onChange }: { config?: ModelConfig; o
       </div>
       <p>
         Choose any provider the bundled OpenCode understands, or a custom OpenAI-compatible endpoint. The key
-        stays on this computer and never returns to the browser.
+        stays on this computer and never returns to the browser. Saving does not call the provider; the first
+        message checks the key and model, and any error appears in the assistant.
       </p>
       <form onSubmit={(event) => void save(event)}>
         <div className="provider-grid">
@@ -179,10 +163,7 @@ export function ProviderSettings({ config, onChange }: { config?: ModelConfig; o
         </details>
         <div className="model-key-actions">
           <button className="btn primary" type="submit" disabled={!provider.trim() || !model.trim() || saving}>
-            {saving ? "Checking…" : "Save"}
-          </button>
-          <button className="btn" type="button" onClick={() => void test()} disabled={!provider.trim() || !model.trim() || testing}>
-            {testing ? "Testing…" : "Test connection"}
+            {saving ? "Saving…" : "Save"}
           </button>
           {config.key.source === "saved" && (
             <button className="btn" type="button" onClick={() => void removeKey()}>

@@ -1630,6 +1630,8 @@ kbd {
   flex: 0 0 auto;
   flex-direction: column;
   min-width: 320px;
+  min-height: 0;
+  overflow: hidden;
   background: var(--surface);
 }
 
@@ -3623,8 +3625,11 @@ button.activity-row:hover {
 }
 
 /* Model provider and key */
+/* The settings tab is one scroll container (.assistant-body.settings). This
+   block adds no padding of its own, so the form scrolls with the facts below
+   it instead of overflowing a clipped column. */
 .assistant-key {
-  padding: 12px 14px 0;
+  padding: 0;
 }
 .model-key {
   margin-bottom: 12px;
@@ -3657,7 +3662,9 @@ button.activity-row:hover {
   margin-top: 9px;
 }
 .model-key input {
-  flex: 1 1 150px;
+  /* Natural height: the form and its labels are column flex boxes, so a
+     150px flex-basis here became a 150px-tall text field. */
+  flex: 0 0 auto;
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid var(--line, #34312e);
@@ -3679,7 +3686,9 @@ button.activity-row:hover {
 }
 .provider-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* One column when the assistant is narrow: two fixed columns clipped the
+     labels and inputs on small panels. */
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 7px;
   width: 100%;
 }

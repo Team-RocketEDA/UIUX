@@ -12,7 +12,6 @@ import os from "node:os";
 import path from "node:path";
 import { cleanKey, credentialsFile, currentKey, keyStatus, removeProviderKey, saveProviderKey } from "./modelKey";
 import { callLogFile, effectiveModelConfig, modelConfigFile, modelEnv, NATIVE_PROVIDERS, saveModelConfig, ConfigError, type EffectiveModelConfig } from "./modelConfig";
-import { testConnection } from "./providerTest";
 import { readModelCalls } from "./modelCalls";
 import { segment } from "./segment";
 import { previewFile, projectSlug, VIEW_TYPES } from "./visuals";
@@ -403,28 +402,15 @@ export function createWorkspace(options: WorkspaceOptions) {
         let key = "";
         try {
           if (body.api_key) key = cleanKey(body.api_key);
-          const probeEnv: NodeJS.ProcessEnv = {
-            ...process.env,
-            ROCKET_MODEL: `${body.provider_id}/${body.model_id}`,
-            ROCKET_PROVIDER_TYPE: body.provider_type || "",
-            ROCKET_PROVIDER_NAME: body.provider_name || "",
-            ROCKET_BASE_URL: body.base_url || "",
-          };
-          for (const [name, field] of [["ROCKET_SMALL_MODEL", "small_model"], ["ROCKET_TUTOR_MODEL", "tutor_model"], ["ROCKET_REVIEWER_MODEL", "reviewer_model"]] as const) {
-            if (body[field]) probeEnv[name] = body[field];
-          }
-          const probe = effectiveModelConfig(probeEnv, file);
-          let verified = false;
-          let test: Awaited<ReturnType<typeof testConnection>> | undefined;
-          if (key || currentKey(process.env, credentialsFile(process.env), probe.providerId)) {
-            test = await testConnection(probe, key || currentKey(process.env, credentialsFile(process.env), probe.providerId), { fuelHome });
-            verified = test.ok;
-            if (!test.ok && ["auth", "model", "endpoint", "protocol", "rate_limit"].includes(test.category)) {
-              throw new HttpError(400, test.message);
-            }
-          }
           const { api_key: _ignored, ...settings } = body;
+          // Save validates the configuration locally and never calls the provider. The first real turn
+          // (OpenCode, started by the agent) is what checks the key, model and protocol, so a mistyped
+          // key costs nothing and a provider's transient error can't keep a valid setup from being saved.
           const saved = saveModelConfig(file, settings);
+          // run.sh exports the settings it started with, and effectiveModelConfig treats exported values as
+          // explicit overrides. Adopt the values just saved into this process too, so a change in Settings
+          // takes effect at once (and after the agent restart below) instead of only at the next container start.
+          Object.assign(process.env, modelEnv(saved, ""));
           // Credentials live in their own private file; `file` above is the non-secret model configuration.
           if (key) saveProviderKey(credentialsFile(process.env), saved.providerId, key);
           restartAgent();
@@ -432,29 +418,11 @@ export function createWorkspace(options: WorkspaceOptions) {
             ...saved,
             providers: NATIVE_PROVIDERS,
             key: keyStatus({ ...process.env, ROCKET_MODEL: saved.modelRef }, credentialsFile(process.env), saved.providerId),
-            verified,
-            test,
           });
         } catch (error: any) {
           throw error instanceof HttpError || error instanceof ConfigError
             ? (error instanceof ConfigError ? new HttpError(400, error.message) : error)
             : new HttpError(400, error?.message ?? String(error));
-        }
-      }
-      case "POST /api/model-config/test": {
-        const body = await readBody(req);
-        try {
-          const probeEnv: NodeJS.ProcessEnv = body.provider_id && body.model_id ? {
-            ...process.env,
-            ROCKET_MODEL: `${body.provider_id}/${body.model_id}`,
-            ROCKET_PROVIDER_TYPE: body.provider_type || "",
-            ROCKET_BASE_URL: body.base_url || "",
-          } : process.env;
-          const config = effectiveModelConfig(probeEnv, modelConfigFile(process.env));
-          const key = body.api_key ? cleanKey(body.api_key) : currentKey(process.env, credentialsFile(process.env), config.providerId);
-          return json(res, 200, await testConnection(config, key, { fuelHome }));
-        } catch (error: any) {
-          throw new HttpError(400, error?.message ?? String(error));
         }
       }
       case "DELETE /api/model-config/key": {
@@ -473,12 +441,11 @@ export function createWorkspace(options: WorkspaceOptions) {
         try {
           const key = cleanKey(body.key);
           const provider = body.provider || effectiveModelConfig(process.env).providerId;
-          const config = effectiveModelConfig(process.env);
-          const test = await testConnection({ ...config, providerId: provider }, key, { fuelHome });
-          if (!test.ok && ["auth", "model", "endpoint", "protocol", "rate_limit"].includes(test.category)) throw new Error(test.message);
+          // Store only. The first real turn checks the key, so this route does not spend tokens
+          // and also works when the provider is rate limiting or slow.
           saveProviderKey(credentialsFile(process.env), provider, key);
           restartAgent();
-          return json(res, 200, { ...keyStatus({ ...process.env, ROCKET_PROVIDER: provider }, credentialsFile(process.env), provider), verified: test.ok });
+          return json(res, 200, keyStatus({ ...process.env, ROCKET_PROVIDER: provider }, credentialsFile(process.env), provider));
         } catch (error: any) {
           throw new HttpError(400, error?.message ?? String(error));
         }
